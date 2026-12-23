@@ -16,7 +16,7 @@ async function remote(kind,args={}){
  else if(kind==="activity")path="/api/desk/activity?"+search;
  else if(kind==="issue"){path="/api/desk/new-issues/"+encodeURIComponent(args.symbol)+"?peer_limit=5"}
  else throw Error("Unsupported OFM request");
- try{return {value:await json(OFM+path,{cache:"no-store"},12000),transport:"Direct OFM browser connection"}}
+ try{return {value:await json(OFM+path,{cache:"no-store"},25000),transport:"Direct OFM browser connection"}}
  catch(direct){throw Error("Direct OFM connection failed ("+direct.message+"). GitHub Pages is static; last complete publication remains available.")}
 }
 function db(){return new Promise((resolve,reject)=>{if(!root.indexedDB){reject(Error("Browser persistence unavailable."));return}const r=indexedDB.open("creditlens-v3",1);r.onupgradeneeded=()=>r.result.createObjectStore("feed");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
@@ -79,3 +79,4 @@ async function sec(data){
 }
 root.CreditLensData={init,refresh,failure,imported,issue,sec,parseFacts:C.parseFacts};
 })(globalThis);
+

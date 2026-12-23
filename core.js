@@ -106,7 +106,7 @@ function makeDesk(p,base,mode,publication,retrieved=null){
  if(pub.complete_rows)pub.normalization_exclusions=pub.raw_counts.increase+pub.raw_counts.decrease-n.rows.length;
  return {...n,mode,day:p.day,revision:p.revision,retrieved,capture:mode==="captured"?base.capture:null,research:base.research,totals:{increase:p.increase_count??null,decrease:p.decrease_count??null,subset:n.rows.length},publication:pub,scan:scan(n.groups),source:"https://rebalancingflow.ofmcapital.com/api/desk/activity",note:"Holdings changes are not trades; marks are not executable quotes."};
 }
-const tags={ocf:["NetCashProvidedByUsedInOperatingActivities"],capex:["PaymentsToAcquirePropertyPlantAndEquipment"],preferred_paid:["PaymentsOfDividendsPreferredStock"],net_income:["NetIncomeLoss","ProfitLoss"],cash:["CashAndCashEquivalentsAtCarryingValue"],short_investments:["ShortTermInvestments"],current_debt:["LongTermDebtCurrent"]};
+const tags={ocf:["NetCashProvidedByUsedInOperatingActivities"],capex:["PaymentsToAcquirePropertyPlantAndEquipment"],preferred_paid:["PaymentsOfDividendsPreferredStock"],total_dividends:["PaymentsOfDividends"],revenue:["RevenueFromContractWithCustomerExcludingAssessedTax","Revenues","SalesRevenueNet"],net_income:["NetIncomeLoss","ProfitLoss"],cash:["CashAndCashEquivalentsAtCarryingValue"],short_investments:["ShortTermInvestments"],current_debt:["LongTermDebtCurrent"]};
 function parseFacts(doc,cutoff){
  if(!iso(cutoff)||!doc?.facts?.["us-gaap"]||!/^\d{1,10}$/.test(String(doc.cik))||typeof doc.entityName!=="string")throw Error("Invalid SEC Companyfacts JSON or cutoff.");
  let gaap=doc.facts["us-gaap"],cik=String(doc.cik).padStart(10,"0");
@@ -125,3 +125,4 @@ function parseFacts(doc,cutoff){
 }
 root.CreditLensCore={PAGE,MAXP,directions,defaults,status,counts,validate,normalize,scan,makeDesk,parseFacts};
 })(typeof globalThis!=="undefined"?globalThis:this);
+

@@ -1,26 +1,14 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CreditLens | Preferred Research Desk</title>
-<meta name="description" content="Independent preferred-securities research with public OFM activity and point-in-time issuer evidence.">
-<link rel="stylesheet" href="./style.css">
-</head>
-<body>
-<aside class="rail">
-  <div class="brand"><div class="mark"><span></span><span></span><span></span></div><div>CreditLens<span>Preferred research</span></div></div>
-  <div class="workspace">WORKSPACE</div>
-  <nav aria-label="Workspace"><button data-page="desk" class="selected"><i>▥</i>Research desk</button><button data-page="scanner"><i>⌕</i>Opportunity scanner</button><button data-page="issuers"><i>◈</i>Issuer fundamentals</button><button data-page="relative"><i>⇄</i>Relative value</button><button data-page="scenario"><i>⌗</i>Conversion lab</button><button data-page="evidence"><i>◉</i>Evidence ledger</button></nav>
-  <div class="rail-bottom"><div class="connection"><span class="dot"></span> OFM public data</div><small>Independent research desk<br>Read-only · No order routing</small></div>
-</aside>
-<main>
-<header class="topbar"><div class="breadcrumb">Research <span>/</span> <b id="crumb">Desk overview</b></div><div class="actions"><span id="feedstatus" class="tag">Loading…</span><button class="btn ghost" id="importBtn">Import JSON</button><button class="btn primary" id="refreshBtn">↻ Refresh feed</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></header>
-<div id="notice" role="status" hidden></div>
-<div id="app"><div class="loading">Loading source-checked research snapshot…</div></div>
-<footer>CreditLens <span>Independent prototype by Miguel Puebla García</span><span>Research only. Holdings are not transactions.</span></footer>
-</main>
-<dialog id="detail"><div class="dialog-head"><div><div class="eyebrow">OBSERVATION AUDIT</div><h2 id="detailTitle"></h2></div><button id="closeDialog" class="btn ghost" aria-label="Close dialog">✕</button></div><div id="detailBody"></div></dialog>
-<script src="./core.js"></script>
-<script src="./transport.js"></script>
-<script src="./app.js"></script>
-</body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CreditLens | Preferred securities intelligence</title><meta name="description" content="Automatic preferred-securities research from OFM public ETF disclosures and SEC financial statements."><link rel="stylesheet" href="./style.css"></head>
+<body><aside class="rail"><div class="brand"><div class="mark"><span></span><span></span><span></span></div><div>CreditLens<span>Preferred securities intelligence</span></div></div><div class="workspace">RESEARCH</div>
+<nav aria-label="Research navigation">
+<button data-page="desk" class="selected"><i>▥</i>Overview</button>
+<button data-page="scanner"><i>⌕</i>Opportunities</button>
+<button data-page="issuers"><i>◈</i>Company financials</button>
+<button data-page="holdings"><i>≡</i>ETF activity</button>
+<button data-page="evidence"><i>◉</i>Data & sources</button>
+</nav><div class="rail-bottom"><div class="connection"><span class="dot"></span> Automatic monitoring</div><small>Independent prototype<br>Public data · No order routing</small></div></aside>
+<main><header class="topbar"><div class="breadcrumb">CreditLens <span>/</span> <b id="crumb">Overview</b></div><div class="actions"><span id="feedstatus" class="tag">Connecting…</span><button class="btn ghost" id="refreshBtn" aria-label="Refresh data now">↻ Refresh</button></div></header>
+<div id="notice" role="status" hidden></div><div id="app"><div class="loading">Connecting to source data…</div></div><footer>CreditLens<span>Independent research prototype by Miguel Puebla García</span><span>Signals for research, not trade recommendations.</span></footer></main>
+<dialog id="detail"><div class="dialog-head"><div><div class="eyebrow">SOURCE DETAILS</div><h2 id="detailTitle"></h2></div><button id="closeDialog" class="btn ghost" aria-label="Close dialog">✕</button></div><div id="detailBody"></div></dialog>
+<script src="./core.js"></script><script src="./transport.js"></script><script src="./app.js"></script></body></html>
