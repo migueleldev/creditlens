@@ -44,9 +44,9 @@ def row(page,pattern,mult):
         m=re.match(r"^\s*(?:"+pattern+r")\s{2,}(.+)$",line,re.I)
         if not m:continue
         remainder=m.group(1).replace("$","").strip()
-        match=re.fullmatch(r"(\(?-?[\d,]+(?:\.\d+)?\)?|[—–-])\s+(\(?-?[\d,]+(?:\.\d+)?\)?|[—–-])",remainder)
+        match=re.fullmatch(r"(\(?-?[\d,]+(?:\.\d+)?\)?|[â€”â€“-])\s+(\(?-?[\d,]+(?:\.\d+)?\)?|[â€”â€“-])",remainder)
         if not match:continue
-        x=match.group(1);v=0 if x in "—–-" else float(x.replace(",","").replace("(","-").replace(")",""))*mult
+        x=match.group(1);v=0 if x in "â€”â€“-" else float(x.replace(",","").replace("(","-").replace(")",""))*mult
         vals.append(int(v))
     return vals[0] if vals and len(set(vals))==1 else None
 def report_date(text):
@@ -68,7 +68,7 @@ def parse(text,cik,issuer,url,filed):
             if currency(merged) and str(year) in merged and re.search(r"(?:three|six|nine|twelve) months ended|year ended|years ended",merged,re.I):p=merged;break
     if not p:raise ValueError("Primary cash-flow statement with units not found")
     mult=currency(p)
-    pat={"ocf":r"Net cash (?:provided by(?: \(used in\))?|used in|\(used in\) provided by) operating activities","net_income":r"Net (?:\(loss\) income|income \(loss\)|income|loss)","preferred_paid":r"(?:Cash )?dividends paid on preferred stock|Payments of preferred stock dividends|Preferred stock dividends paid|Cash paid for preferred stock dividends","capex":r"Purchases of property (?:and|,) equipment|Purchases of property, plant and equipment|Capital expenditures|Purchases of premises and equipment","total_dividends":r"(?:Cash )?dividends paid|Payments of dividends|Cash dividends and dividend equivalents paid"}
+    pat={"ocf":r"Net cash (?:provided by(?: \(used in\))?|used in|\(used in\) provided by) operating activities","net_income":r"Net (?:\(loss\) income|income \(loss\)|income|loss)(?: attributable to U\.S\. Bancorp)?","preferred_paid":r"(?:Cash )?dividends paid on preferred stock|Payments of preferred stock dividends|Preferred stock dividends paid|Cash paid for preferred stock dividends","capex":r"Purchases of property (?:and|,) equipment|Purchases of property, plant and equipment|Capital expenditures|Purchases of premises and equipment","total_dividends":r"(?:Cash )?dividends paid|Payments of dividends|Cash dividends and dividend equivalents paid"}
     m={k:row(p,v,mult) for k,v in pat.items()}
     for k in ("preferred_paid","capex","total_dividends"):
         if m[k] is not None:m[k]=abs(m[k])
@@ -78,12 +78,12 @@ def parse(text,cik,issuer,url,filed):
         if re.search(r"(?:consolidated |condensed consolidated )?balance sheets?",pg,re.I) and currency(pg) and re.search(r"(?:total assets|total liabilities)",pg,re.I):
             v=row(pg,r"Cash and cash equivalents",currency(pg))
             if v is not None:m["cash"]=v;break
-    m.setdefault("cash",None)
+    if m.get("cash") is None:m["cash"]=row(p,r"Cash and cash equivalents at (?:September 30|June 30|March 31|December 31)",mult)
     cf=m["ocf"]-m["capex"] if m["capex"] is not None else None
     cover=m["ocf"]/m["preferred_paid"] if m["preferred_paid"] and m["preferred_paid"]>0 else None
     end=date.isoformat();start=f"{year}-01-01"
     if date.month==12 and not re.search(r"year[s]? ended|twelve months ended",p,re.I):raise ValueError("Annual period not verified")
-    return {"fundamentals":{"issuer":issuer,"cik":cik,"period_start":start,"period_end":end,"filed":filed,"form":"10-K" if date.month==12 else "10-Q","source":url,"method":"Issuer-published report, primary cash-flow statement; current-year column and explicit units. Missing rows unavailable.","metrics":m,"notes":["Public investor-relations PDF, not the SEC API."]},"coverage":{"ocf_coverage":cover,"fcf_proxy":cf},"checked_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"state":"current","origin":"Issuer investor relations"}
+    return {"fundamentals":{"issuer":issuer,"cik":cik,"period_start":start,"period_end":end,"filed":filed,"form":"10-K" if date.month==12 else "10-Q","source":url,"method":"Issuer-published report, primary cash-flow statement; current-year column and explicit units. Missing rows unavailable.","metrics":m,"notes":["Public investor-relations PDF, not the SEC API."]},"coverage":{"ocf_coverage":cover,"fcf_proxy":cf},"checked_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"state":"current","origin":"Issuer investor relations","parse_version":2}
 def run(cik):
     if cik not in C:raise ValueError("No verified public IR source configured for this issuer")
     issuer,index,fixed,filed=C[cik]

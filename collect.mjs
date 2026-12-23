@@ -56,7 +56,7 @@ function groupsToMap(groups, directory){
 async function run(){
  const started=iso(),base=JSON.parse(await fs.readFile('bootstrap.json','utf8'));
  let prior={};try{let p=await get(PREV+'?v='+Date.now());if(p.schema===1)prior=p}catch{}
- let result={schema:1,checked_at:started,ofm:null,ofm_error:null,filings:{},mapping:{},terms:{},errors:[],sec_source:'SEC EDGAR Companyfacts',ofm_source:OFM+'/api/desk/activity'};
+ let result={schema:1,checked_at:started,ofm:null,ofm_error:null,filings:{},mapping:{},terms:{},market:{},errors:[],sec_source:'SEC EDGAR Companyfacts',ofm_source:OFM+'/api/desk/activity'};
  let groups=base.groups,priorityIds=base.scan.candidates.flatMap(c=>c.groups.map(i=>base.groups[i].id));
  try{let x=await ofm(prior.ofm);groups=x.groups;result.ofm=x.meta;priorityIds=x.meta.candidates.flatMap(c=>c.groups.map(g=>g.id));console.log('OFM VALIDATED',x.meta.day,x.meta.rows,x.meta.count)}
  catch(e){result.ofm=prior.ofm||null;result.ofm_error=compactError(e);console.log('OFM unavailable',result.ofm_error)}
@@ -64,7 +64,7 @@ async function run(){
  if(!secDenied){try{directory=await get('https://www.sec.gov/files/company_tickers.json',true)}catch(e){result.errors.push('SEC issuer directory: '+compactError(e));if(/HTTP 403|HTTP 429/.test(e.message)){secDenied=true;result.sec_denied_at=iso()}}}else result.errors.push('SEC direct access declined; retry deferred for 12 hours. Using primary issuer report sources where available.');
  result.mapping={...(prior.mapping||{}),...groupsToMap(groups,directory)};
  // Retain known candidate mappings and fetch the current scan first; 12 unique issuers per run.
- const selected=[];for(const id of [...priorityIds,...base.groups.map(g=>g.id),...Object.keys(result.mapping)]){
+ const selected=[];for(const id of [...priorityIds,...base.groups.filter(g=>g.ticker!=='VZ 6.75% 2057').map(g=>g.id)]){
     let m=result.mapping[id]||groupsToMap(base.groups,directory)[id];
     if(m){result.mapping[id]=m;if(!selected.some(s=>s.cik===m.cik)&&selected.length<12)selected.push(m)}
  }
@@ -82,7 +82,7 @@ async function run(){
      let old=prior.filings?.[m.cik];
      if(/HTTP 403|HTTP 429/.test(String(e?.message))){secDenied=true;result.sec_denied_at=iso()}
      // Re-check the issuer's published reports periodically, rather than repeatedly downloading a known PDF.
-     if(old?.origin==='Issuer investor relations'&&old.state==='current'&&Date.now()-Date.parse(old.checked_at)<6*3600*1000){result.filings[m.cik]=old;continue}
+     if(old?.origin==='Issuer investor relations'&&old.parse_version===2&&old.state==='current'&&Date.now()-Date.parse(old.checked_at)<6*3600*1000){result.filings[m.cik]=old;continue}
      try{
        const p=await exec('python3',['issuer_fallback.py',m.cik],{timeout:100000,maxBuffer:500000});
        let x=JSON.parse(p.stdout);
@@ -103,6 +103,20 @@ async function run(){
     let t=r.issue,a=t?.analytics;if(!t||!a)throw Error('No matching issue');
     result.terms[id]={date:r.desk_date||null,checked_at:iso(),issuer:t.issuer_name||g.issuer,yield:a.current_yield_pct??null,ytw:a.ytw_pct??null,oas:a.oas_bps??null,duration:a.oad_effective_duration??null,state:'current',source:OFM+'/api/desk/new-issues/'+encodeURIComponent(g.ticker)+'?peer_limit=5'};
    }catch(e){let old=prior.terms?.[id];result.terms[id]=old?{...old,state:'retained',error:compactError(e)}:{state:'unavailable',error:compactError(e)}}
+ }
+ // Dated OFM database market context: not a streaming quote.
+ for(const id of [...new Set(priorityIds)].slice(0,8)){
+   let g=groups.find(g=>g.id===id);if(!g||!result.ofm?.day)continue;
+   let old=prior.market?.[id];
+   if(old?.state==='current'&&Date.now()-Date.parse(old.checked_at)<3600000){result.market[id]=old;continue}
+   try{
+     await sleep(1100);
+     let end=result.ofm.day,start=new Date(Date.parse(end)-7*86400000).toISOString().slice(0,10);
+     let source=OFM+'/api/desk/history/'+encodeURIComponent(id)+'?'+new URLSearchParams({start,end});
+     let r=await get(source),rows=(r.market?.rows||[]).filter(x=>x.status==='ok'&&Number.isFinite(x.price_change_percent)&&/^\d{4}-\d{2}-\d{2}$/.test(x.volume_date||'')).sort((a,b)=>b.volume_date.localeCompare(a.volume_date));
+     if(!rows.length)throw Error('No dated OFM market bar context');
+     let x=rows[0];result.market[id]={state:'current',date:x.volume_date,change:x.price_change_percent,symbol:x.market_symbol||null,source,checked_at:iso(),provider_checked_at:r.market?.cache?.freshness?.last_successful_at||null,verified:r.market?.source_profile?.verified===true};
+   }catch(e){if(old)result.market[id]={...old,state:'retained',error:compactError(e)}}
  }
  result.completed_at=iso();
  await fs.writeFile('automated.json',JSON.stringify(result));
