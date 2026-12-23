@@ -1,5 +1,8 @@
 import fs from 'node:fs/promises';
 import './core.js';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const exec=promisify(execFile);
 const C=globalThis.CreditLensCore;
 const OFM='https://rebalancingflow.ofmcapital.com', SEC='https://data.sec.gov', PREV='https://migueleldev.github.io/creditlens/automated.json';
 const ua='CreditLens research (https://github.com/migueleldev/creditlens)';
@@ -21,8 +24,9 @@ async function get(url, sec=false){
   return x;
 }
 function compactError(e){return String(e.message||e).slice(0,200)}
-async function ofm(){
+async function ofm(prior){
   const s=C.status(await get(OFM+'/api/desk/status'));let pages=[],need;
+  if(prior?.revision===s.revision&&prior.day===s.latest_reported_day){const groups=prior.candidates.flatMap(c=>c.groups.map(g=>({...g,rows:[]})));return {groups,meta:{...prior,checked_at:iso(),stale:s.publication_stale}}}
   for(let i=0;i<C.MAXP;i++){
     await sleep(1100);
     const p=await get(OFM+'/api/desk/activity?'+new URLSearchParams({date:s.latest_reported_day,limit:C.PAGE,offset:i*C.PAGE}));
@@ -54,11 +58,11 @@ async function run(){
  let prior={};try{let p=await get(PREV+'?v='+Date.now());if(p.schema===1)prior=p}catch{}
  let result={schema:1,checked_at:started,ofm:null,ofm_error:null,filings:{},mapping:{},terms:{},errors:[],sec_source:'SEC EDGAR Companyfacts',ofm_source:OFM+'/api/desk/activity'};
  let groups=base.groups,priorityIds=base.scan.candidates.flatMap(c=>c.groups.map(i=>base.groups[i].id));
- try{let x=await ofm();groups=x.groups;result.ofm=x.meta;priorityIds=x.meta.candidates.flatMap(c=>c.groups.map(g=>g.id));console.log('OFM VALIDATED',x.meta.day,x.meta.rows,x.meta.count)}
+ try{let x=await ofm(prior.ofm);groups=x.groups;result.ofm=x.meta;priorityIds=x.meta.candidates.flatMap(c=>c.groups.map(g=>g.id));console.log('OFM VALIDATED',x.meta.day,x.meta.rows,x.meta.count)}
  catch(e){result.ofm=prior.ofm||null;result.ofm_error=compactError(e);console.log('OFM unavailable',result.ofm_error)}
- let directory={};
- try{directory=await get('https://www.sec.gov/files/company_tickers.json',true)}catch(e){result.errors.push('SEC issuer directory: '+compactError(e))}
- result.mapping=groupsToMap(groups,directory);
+ let directory={},secDenied=Date.now()-Date.parse(prior.sec_denied_at||'')<12*3600*1000;result.sec_denied_at=prior.sec_denied_at||null;
+ if(!secDenied){try{directory=await get('https://www.sec.gov/files/company_tickers.json',true)}catch(e){result.errors.push('SEC issuer directory: '+compactError(e));if(/HTTP 403|HTTP 429/.test(e.message)){secDenied=true;result.sec_denied_at=iso()}}}else result.errors.push('SEC direct access declined; retry deferred for 12 hours. Using primary issuer report sources where available.');
+ result.mapping={...(prior.mapping||{}),...groupsToMap(groups,directory)};
  // Retain known candidate mappings and fetch the current scan first; 12 unique issuers per run.
  const selected=[];for(const id of [...priorityIds,...base.groups.map(g=>g.id),...Object.keys(result.mapping)]){
     let m=result.mapping[id]||groupsToMap(base.groups,directory)[id];
@@ -68,6 +72,7 @@ async function run(){
  for(const m of selected){
    await sleep(1200);
    try{
+     if(secDenied)throw Error('SEC access temporarily unavailable');
      let doc=await get(SEC+'/api/xbrl/companyfacts/CIK'+m.cik+'.json',true);
      if(pad(doc.cik)!==m.cik)throw Error('SEC CIK mismatch');
      let analysis=C.parseFacts(doc,tomorrow);
@@ -75,8 +80,20 @@ async function run(){
      console.log('SEC VALIDATED',m.cik,analysis.fundamentals.issuer,analysis.fundamentals.filed);
    }catch(e){
      let old=prior.filings?.[m.cik];
-     result.filings[m.cik]=old?{...old,state:'retained',error:compactError(e)}:{state:'unavailable',error:compactError(e)};
-     console.log('SEC unavailable',m.cik,compactError(e));
+     if(/HTTP 403|HTTP 429/.test(String(e?.message))){secDenied=true;result.sec_denied_at=iso()}
+     // Re-check the issuer's published reports periodically, rather than repeatedly downloading a known PDF.
+     if(old?.origin==='Issuer investor relations'&&old.state==='current'&&Date.now()-Date.parse(old.checked_at)<6*3600*1000){result.filings[m.cik]=old;continue}
+     try{
+       const p=await exec('python3',['issuer_fallback.py',m.cik],{timeout:100000,maxBuffer:500000});
+       let x=JSON.parse(p.stdout);
+       if(!x.fundamentals||x.fundamentals.cik!==m.cik)throw Error('Issuer report validation failed');
+       if(old?.fundamentals?.period_end>x.fundamentals.period_end){result.filings[m.cik]={...old,state:'retained',error:'New source was older'}}else result.filings[m.cik]=x;
+       console.log('ISSUER REPORT VALIDATED',m.cik,x.fundamentals.period_end,x.fundamentals.metrics.ocf,x.fundamentals.metrics.preferred_paid)
+     }catch(f){
+       let detail=compactError(e)+'; '+String(f.stdout||f.message).slice(0,200);
+       result.filings[m.cik]=old?.fundamentals?{...old,state:'retained',error:detail}:{state:'unavailable',error:detail};
+       console.log('FILING unavailable',m.cik,detail)
+     }
    }
  }
  // Automatically fetch accessible issue analytics for shortlisted securities.
@@ -93,3 +110,4 @@ async function run(){
 }
 if(process.argv[1]?.endsWith('collect.mjs'))await run();
 export {groupsToMap,normalize};
+

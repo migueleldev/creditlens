@@ -15,14 +15,16 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Fetch and validate source data
-        run: node collect.mjs
+        run: |
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+          node collect.mjs
       - name: Prepare site
         run: |
           mkdir -p public
@@ -34,3 +36,4 @@ jobs:
       - name: Deploy
         id: deploy
         uses: actions/deploy-pages@v4
+
